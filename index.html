@@ -35,7 +35,6 @@
     }
     .header {
       display: flex;
-      flex-direction: column;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
@@ -74,20 +73,27 @@
     }
     .legend span { opacity: 0.9; }
     .footer { color: var(--muted); font-size: 12px; text-align: right; margin: 8px 2px 6px; }
+    svg { width: 100%; height: 100%; }
   </style>
 </head>
 <body>
   <div class="card">
     <div class="header">
-      <h1>Top 10 Most Frequent Words </h1>
-      <h2>From Harry Potter: Deathly Hallows Part 2 (Excluding Common Words)</h2>
+      <h1>Top 10 Most Frequent Words (Excluding Common Words)</h1>
       <div class="meta" id="stats"></div>
     </div>
     <div class="viz">
-      <svg id="chart" width="100%" height="100%" viewBox="0 0 1000 650" preserveAspectRatio="xMidYMid meet"></svg>
+      <svg id="chart"></svg>
       <div class="tooltip" id="tooltip"></div>
     </div>
     <div class="legend" id="legend"></div>
+    <div>Books: 
+      <a href="http://">Book 1</a>
+      <a href="http://">Book 2</a>
+      <a href="http://">Book 3</a>
+      <a href="http://">Book 4</a>
+
+    </div>
     <div class="footer">Built with <strong>D3.js</strong> — bubble pack layout</div>
   </div>
 
@@ -95,12 +101,10 @@
   <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
 
   <script type="module">
-    // ⬇️ Import your dataset. Ensure the path is correct in your project.
     import { DATA } from "./07-harry-potter/07-harry-potter.js";
 
-    // List of words to ignore (common articles/pronouns/etc.)
     const articles = [
-      "the","an","a","of","than","and","in","to","his","her","he","you","was","i","that","had","it","they","but","as","at","not","with","on","said","him","for","we","s","she","t","what","from","have","them","be","there","all","into","up","were","out","so","is","who","could", "did", "been", "know", "no","back","me","then","if","this","their","now", "do", "like", "would", "my", "by", "looked", "can", "are", "over", "how", "down", "about", "your", "when", "around", "where", "re", "more", "ve", "still", "again", "or", "don", "think", "through", "which", "here", "just"    ];
+      "the","an","a","of","than","and","in","to","his","her","he","you","was","i","that","had","it","they","but","as","at","not","with","on","said","him","for","we","s","she","t","what","from","have","them","be","there","all","into","up","were","out","so","is","who","could",  "did", "been", "know", "no","back","me","then","if","this","their","now", "do", "like", "would", "my", "by", "looked", "can", "are", "over", "how", "down", "about", "your", "when", "around", "where", "re", "more", "ve", "still", "again", "or", "don", "think", "through", "which", "here", "just"    ]
 
     class WordCounter {
       constructor(text) {
@@ -126,104 +130,88 @@
     const counter = new WordCounter(DATA);
     const top10 = counter.topWordsExcludingArticles(10).map(([word, count]) => ({ name: word, value: count }));
 
-    // Update header stats
     const total = counter.totalWords();
     const totalTop = top10.reduce((a,b)=>a+b.value,0);
     document.getElementById('stats').textContent = `${totalTop} uses across top 10 • ${total.toLocaleString()} total words`;
 
-    // Build bubble chart
     const svg = d3.select('#chart');
-    const { width, height } = svg.node().viewBox.baseVal;
 
-    const pack = d3.pack()
-      .size([width, height])
-      .padding(8);
+    function draw() {
+      svg.selectAll('*').remove();
+      const box = svg.node().getBoundingClientRect();
+      const width = box.width;
+      const height = box.height;
 
-    // D3 pack requires a hierarchy with numeric values
-    const root = d3.hierarchy({ children: top10 })
-      .sum(d => d.value);
+      const pack = d3.pack().size([width, height]).padding(8);
+      const root = d3.hierarchy({ children: top10 }).sum(d => d.value);
+      const nodes = pack(root).leaves();
 
-    const nodes = pack(root).leaves();
+      const maxValue = d3.max(top10, d => d.value);
+      const labelScale = d3.scaleSqrt().domain([0, maxValue]).range([12, 40]);
 
-    // Scales for radius label size
-    const maxValue = d3.max(top10, d => d.value);
-    const labelScale = d3.scaleSqrt().domain([0, maxValue]).range([12, 40]);
+      const g = svg.append('g');
 
-    const g = svg.append('g').attr('transform', `translate(0,0)`);
+      const tooltip = document.getElementById('tooltip');
 
-    const tooltip = document.getElementById('tooltip');
+      const bubbles = g.selectAll('g.node')
+        .data(nodes)
+        .join('g')
+          .attr('class', 'node')
+          .attr('transform', d => `translate(${d.x},${d.y})`)
+          .style('cursor', 'pointer')
+          .on('mousemove', (event, d) => {
+            tooltip.style.left = event.offsetX + 'px';
+            tooltip.style.top = event.offsetY + 'px';
+            tooltip.style.opacity = 1;
+            tooltip.textContent = `${d.data.name}: ${d.data.value}`;
+          })
+          .on('mouseleave', () => { tooltip.style.opacity = 0; });
 
-    const bubbles = g.selectAll('g.node')
-      .data(nodes)
-      .join('g')
-        .attr('class', 'node')
-        .attr('transform', d => `translate(${d.x},${d.y})`)
-        .style('cursor', 'pointer')
-        .on('mousemove', (event, d) => {
-          tooltip.style.left = event.offsetX + 'px';
-          tooltip.style.top = event.offsetY + 'px';
-          tooltip.style.opacity = 1;
-          tooltip.textContent = `${d.data.name}: ${d.data.value}`;
-        })
-        .on('mouseleave', () => { tooltip.style.opacity = 0; });
+      bubbles.append('circle')
+        .attr('r', d => d.r)
+        .attr('fill', 'url(#gloss)')
+        .attr('stroke', 'rgba(255,255,255,0.22)')
+        .attr('stroke-width', 1.2)
+        .attr('filter', 'url(#shadow)')
+        .on('mouseenter', function() { d3.select(this).attr('stroke', 'var(--ring)').attr('stroke-width', 2); })
+        .on('mouseleave', function() { d3.select(this).attr('stroke', 'rgba(255,255,255,0.22)').attr('stroke-width', 1.2); });
 
-    // Circle with subtle gloss + ring on hover
-    bubbles.append('circle')
-      .attr('r', d => d.r)
-      .attr('fill', 'url(#gloss)')
-      .attr('stroke', 'rgba(255,255,255,0.22)')
-      .attr('stroke-width', 1.2)
-      .attr('filter', 'url(#shadow)')
-      .on('mouseenter', function() { d3.select(this).attr('stroke', 'var(--ring)').attr('stroke-width', 2); })
-      .on('mouseleave', function() { d3.select(this).attr('stroke', 'rgba(255,255,255,0.22)').attr('stroke-width', 1.2); });
+      bubbles.append('text')
+        .attr('text-anchor', 'middle')
+        .attr('dominant-baseline', 'middle')
+        .attr('pointer-events', 'none')
+        .style('fill', 'white')
+        .style('font-weight', 700)
+        .style('font-size', d => `${Math.max(12, Math.min(labelScale(d.data.value), d.r * 0.5))}px`)
+        .text(d => d.data.name);
 
-    // Labels (word + count) — auto fit
-    bubbles.append('text')
-      .attr('text-anchor', 'middle')
-      .attr('dominant-baseline', 'middle')
-      .attr('pointer-events', 'none')
-      .style('fill', 'white')
-      .style('font-weight', 700)
-      .style('font-size', d => `${Math.max(12, Math.min(labelScale(d.data.value), d.r * 0.5))}px`)
-      .text(d => d.data.name);
+      bubbles.append('text')
+        .attr('y', d => Math.min(d.r * 0.38, 20))
+        .attr('text-anchor', 'middle')
+        .attr('dominant-baseline', 'hanging')
+        .attr('pointer-events', 'none')
+        .style('fill', '#c8d0db')
+        .style('font-size', d => `${Math.max(10, Math.min(16, d.r * 0.22))}px`)
+        .text(d => d.data.value);
 
-    bubbles.append('text')
-      .attr('y', d => Math.min(d.r * 0.38, 20))
-      .attr('text-anchor', 'middle')
-      .attr('dominant-baseline', 'hanging')
-      .attr('pointer-events', 'none')
-      .style('fill', '#c8d0db')
-      .style('font-size', d => `${Math.max(10, Math.min(16, d.r * 0.22))}px`)
-      .text(d => d.data.value);
+      const defs = svg.append('defs');
+      const grad = defs.append('radialGradient').attr('id', 'gloss');
+      grad.append('stop').attr('offset', '0%').attr('stop-color', '#2f3b59');
+      grad.append('stop').attr('offset', '60%').attr('stop-color', '#243048');
+      grad.append('stop').attr('offset', '100%').attr('stop-color', '#1b2335');
 
-    // SVG defs for shadow + glossy gradient
-    const defs = svg.append('defs');
+      const shadow = defs.append('filter').attr('id', 'shadow').attr('x', '-30%').attr('y', '-30%').attr('width', '160%').attr('height', '160%');
+      shadow.append('feDropShadow').attr('dx', 0).attr('dy', 6).attr('stdDeviation', 8).attr('flood-opacity', 0.35);
+    }
 
-    const grad = defs.append('radialGradient').attr('id', 'gloss');
-    grad.append('stop').attr('offset', '0%').attr('stop-color', '#2f3b59');
-    grad.append('stop').attr('offset', '60%').attr('stop-color', '#243048');
-    grad.append('stop').attr('offset', '100%').attr('stop-color', '#1b2335');
+    draw();
+    window.addEventListener('resize', draw);
 
-    const shadow = defs.append('filter').attr('id', 'shadow').attr('x', '-30%').attr('y', '-30%').attr('width', '160%').attr('height', '160%');
-    shadow.append('feDropShadow').attr('dx', 0).attr('dy', 6).attr('stdDeviation', 8).attr('flood-opacity', 0.35);
-
-    // Legend
     const legend = d3.select('#legend');
     legend.selectAll('span')
       .data(top10)
       .join('span')
       .text(d => `${d.name} (${d.value})`);
-
-    // Responsiveness: scale SVG to container while preserving labels
-    const resize = () => {
-      const box = svg.node().getBoundingClientRect();
-      const scale = Math.min(box.width / width, box.height / height);
-      g.attr('transform', `translate(${(box.width - width*scale)/2/scale}, ${(box.height - height*scale)/2/scale}) scale(${scale})`);
-    };
-    window.addEventListener('resize', resize, { passive: true });
-    // Defer to next frame to ensure layout is measured
-    requestAnimationFrame(resize);
   </script>
 </body>
 </html>
-
